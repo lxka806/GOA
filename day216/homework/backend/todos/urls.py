@@ -1,12 +1,12 @@
-from django.urls import path
-from .views import current_user, csrf_token, get_tasks, log_in, log_out, register, update_task
+from django.urls import path, include
+from rest_framework.routers import DefaultRouter
+from .views import AuthViewSet, TaskViewSet
+
+router = DefaultRouter()
+
+router.register("auth", AuthViewSet, basename="auth")
+router.register("tasks", TaskViewSet, basename="tasks")
 
 urlpatterns = [
-    path("auth/csrf/", csrf_token, name="csrf_token"),
-    path("auth/user/", current_user, name="current_user"),
-    path("auth/register/", register, name="register"),
-    path("auth/login/", log_in, name="login"),
-    path("auth/logout/", log_out, name="logout"),
-    path("tasks/", get_tasks, name="get_tasks"),
-    path("tasks/<int:task_id>/", update_task, name="update_task"),
+    path("", include(router.urls)),
 ]

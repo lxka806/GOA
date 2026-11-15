@@ -1,0 +1,93 @@
+
+from django.contrib.auth import authenticate, login, logout
+from django.utils.decorators import method_decorator
+from django.views.decorators.csrf import ensure_csrf_cookie, csrf_protect
+
+from rest_framework import status, viewsets
+from rest_framework.decorators import action
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.response import Response
+
+from .models import Task
+from .serializers import RegistrationSerializer, TaskSerializer
+
+
+class AuthViewSet(viewsets.ViewSet):
+    permission_classes = [AllowAny]
+
+    @action(detail=False, methods=["GET"])
+    @method_decorator(ensure_csrf_cookie)
+    def csrf(self, request):
+        return Response({"detail": "CSRF cookie set."})
+
+    @action(detail=False, methods=["GET"])
+    def user(self, request):
+        username = request.user.username if request.user.is_authenticated else None
+        return Response({"username": username})
+
+    @action(detail=False, methods=["POST"])
+    @method_decorator(csrf_protect)
+    def register(self, request):
+        serializer = RegistrationSerializer(data=request.data)
+
+        serializer.is_valid(raise_exception=True)
+        user = serializer.save()
+
+        login(request, user)
+
+        return Response(
+            {"username": user.username},
+            status=status.HTTP_201_CREATED
+        )
+
+    @action(detail=False, methods=["POST"])
+    @method_decorator(csrf_protect)
+    def login(self, request):
+        username = request.data.get("username")
+        password = request.data.get("password")
+
+        if not isinstance(username, str) or not isinstance(password, str):
+            return Response(
+                {"detail": "Username and password are required."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        user = authenticate(
+            request,
+            username=username,
+            password=password
+        )
+
+        if user is None:
+            return Response(
+                {"detail": "Invalid username or password."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        login(request, user)
+
+        return Response({"username": user.username})
+
+    @action(detail=False, methods=["POST"], permission_classes=[IsAuthenticated])
+    def logout(self, request):
+        logout(request)
+        return Response({"detail": "Logged out."})
+
+
+class TaskViewSet(viewsets.ModelViewSet):
+    queryset = Task.objects.all()
+    serializer_class = TaskSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return Task.objects.filter(task_owner=self.request.user)
+
+    def perform_create(self, serializer):
+        serializer.save(task_owner=self.request.user)
+
+    @action(detail=False, methods=["GET"])
+    def me(self, request):
+        tasks = self.get_queryset()
+        serializer = self.get_serializer(tasks, many=True)
+
+        return Response(serializer.data)
