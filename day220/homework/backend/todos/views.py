@@ -21,9 +21,21 @@ class AuthViewSet(viewsets.ViewSet):
         return Response({"detail": "CSRF cookie set."})
 
     @action(detail=False, methods=["GET"])
+    @action(detail=False, methods=["GET"])
     def user(self, request):
-        username = request.user.username if request.user.is_authenticated else None
-        return Response({"username": username})
+        if not request.user.is_authenticated:
+            return Response(
+                {"detail": "Not authenticated."},
+                status=status.HTTP_401_UNAUTHORIZED
+            )
+
+        tasks = Task.objects.filter(task_owner=request.user)
+        task_serializer = TaskSerializer(tasks, many=True)
+
+        return Response({
+            "username": request.user.username,
+            "tasks": task_serializer.data
+        })
 
     @action(detail=False, methods=["POST"])
     @method_decorator(csrf_protect)
