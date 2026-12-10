@@ -26,7 +26,10 @@ export function APIProvider({ children }) {
                 const response = await API.get("auth/user/")
 
                 if (isCurrent && response.data.username) {
-                    setUser({ username: response.data.username })
+                    setUser({
+                        username: response.data.username,
+                        photo: response.data.photo
+                    })
                 }
             } catch {
                 if (isCurrent) {
@@ -57,7 +60,8 @@ export function APIProvider({ children }) {
         const response = await API.post("auth/login/", data)
 
         setUser({
-            username: response.data.username
+            username: response.data.username,
+            photo: response.data.photo
         })
 
         return response.data
@@ -79,6 +83,7 @@ export function APIProvider({ children }) {
 
         setUser({
             username: response.data.username,
+            photo: response.data.photo,
             tasks: response.data.tasks
         })
 
@@ -93,7 +98,8 @@ export function APIProvider({ children }) {
 
         setUser((prev) => ({
             ...prev,
-            username: response.data.username
+            username: response.data.username,
+            photo: response.data.photo
         }))
 
         return response.data

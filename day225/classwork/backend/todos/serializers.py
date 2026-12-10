@@ -50,3 +50,17 @@ class PasswordChangeSerializer(serializers.Serializer):
         except ValidationError as error:
             raise serializers.ValidationError(error.messages) from error
         return new_password
+
+
+class ProfileUpdateSerializer(serializers.Serializer):
+    username = serializers.CharField(
+        max_length=150,
+        required=False,
+        allow_blank=True,
+    )
+    photo = serializers.ImageField(required=False)
+
+    def validate_photo(self, photo):
+        if photo.size > 5 * 1024 * 1024:
+            raise serializers.ValidationError("Profile photos must be 5 MB or smaller.")
+        return photo

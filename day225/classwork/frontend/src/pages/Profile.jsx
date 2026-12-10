@@ -8,12 +8,14 @@ function Profile() {
 
     const [isEditing, setIsEditing] = useState(false)
     const [username, setUsername] = useState(user?.username || "")
+    const [selectedPhoto, setSelectedPhoto] = useState(null)
     const [isSaving, setIsSaving] = useState(false)
     const [error, setError] = useState("")
     const [success, setSuccess] = useState("")
 
     const handleEdit = () => {
         setUsername(user.username)
+        setSelectedPhoto(null)
         setIsEditing(true)
         setError("")
         setSuccess("")
@@ -21,6 +23,7 @@ function Profile() {
 
     const handleCancel = () => {
         setUsername(user.username)
+        setSelectedPhoto(null)
         setIsEditing(false)
         setError("")
     }
@@ -28,7 +31,7 @@ function Profile() {
     const handleSave = async (event) => {
         event.preventDefault()
 
-        if (!username.trim()) {
+        if (!username.trim() && !selectedPhoto) {
             setError("Username cannot be empty.")
             return
         }
@@ -38,17 +41,21 @@ function Profile() {
         setSuccess("")
 
         try {
-            await updateProfile({
-                username: username.trim()
-            })
+            const formData = new FormData()
+            if (username.trim()) formData.append("username", username.trim())
+            if (selectedPhoto) formData.append("photo", selectedPhoto)
+            await updateProfile(formData)
 
             setIsEditing(false)
+            setSelectedPhoto(null)
             setSuccess("Profile updated successfully!")
         } catch (err) {
             console.error("PROFILE UPDATE ERROR:", err)
 
             setError(
                 err.response?.data?.detail ||
+                err.response?.data?.photo?.[0] ||
+                err.response?.data?.username?.[0] ||
                 err.message ||
                 "Something went wrong."
             )
@@ -94,9 +101,17 @@ function Profile() {
                 <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 sm:p-8 mb-8">
 
                     <div className="flex items-center gap-5">
-                        <div className="w-16 h-16 rounded-2xl bg-emerald-500 flex items-center justify-center text-zinc-950 text-2xl font-bold">
-                            {user.username.charAt(0).toUpperCase()}
-                        </div>
+                        {user.photo ? (
+                            <img
+                                src={user.photo}
+                                alt={`${user.username}'s profile`}
+                                className="w-16 h-16 rounded-2xl object-cover"
+                            />
+                        ) : (
+                            <div className="w-16 h-16 rounded-2xl bg-emerald-500 flex items-center justify-center text-zinc-950 text-2xl font-bold">
+                                {user.username.charAt(0).toUpperCase()}
+                            </div>
+                        )}
 
                         <div>
                             <h2 className="text-2xl font-bold">
@@ -139,6 +154,19 @@ function Profile() {
                                     placeholder="Enter your username"
                                     required
                                 />
+
+                                <label className="block text-sm text-zinc-400 mt-5 mb-2">
+                                    Profile photo
+                                </label>
+                                <input
+                                    type="file"
+                                    accept="image/*"
+                                    onChange={(event) => setSelectedPhoto(event.target.files?.[0] || null)}
+                                    className="block w-full text-sm text-zinc-400 file:mr-4 file:rounded-lg file:border-0 file:bg-zinc-800 file:px-4 file:py-2 file:text-zinc-200 hover:file:bg-zinc-700"
+                                />
+                                <p className="text-xs text-zinc-500 mt-2">
+                                    Choose an image up to 5 MB.
+                                </p>
 
                                 <div className="flex flex-wrap gap-3 mt-5">
                                     <button

@@ -8,8 +8,20 @@ from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
-from .models import Task
-from .serializers import PasswordChangeSerializer, RegistrationSerializer, TaskSerializer
+from .models import Task, UserProfile
+from .serializers import (
+    PasswordChangeSerializer,
+    ProfileUpdateSerializer,
+    RegistrationSerializer,
+    TaskSerializer,
+)
+
+
+def get_profile_photo_url(user, request):
+    profile, _ = UserProfile.objects.get_or_create(user=user)
+    if not profile.photo:
+        return None
+    return request.build_absolute_uri(profile.photo.url)
 
 
 class AuthViewSet(viewsets.ViewSet):
@@ -33,6 +45,7 @@ class AuthViewSet(viewsets.ViewSet):
 
         return Response({
             "username": request.user.username,
+            "photo": get_profile_photo_url(request.user, request),
             "tasks": task_serializer.data
         })
 
@@ -47,7 +60,10 @@ class AuthViewSet(viewsets.ViewSet):
         login(request, user)
 
         return Response(
-            {"username": user.username},
+            {
+                "username": user.username,
+                "photo": get_profile_photo_url(user, request),
+            },
             status=status.HTTP_201_CREATED
         )
 
@@ -77,7 +93,10 @@ class AuthViewSet(viewsets.ViewSet):
 
         login(request, user)
 
-        return Response({"username": user.username})
+        return Response({
+            "username": user.username,
+            "photo": get_profile_photo_url(user, request),
+        })
 
     @action(detail=False, methods=["POST"], permission_classes=[IsAuthenticated])
     def logout(self, request):
@@ -89,30 +108,39 @@ class AuthViewSet(viewsets.ViewSet):
     @action(detail=False, methods=["PATCH"], permission_classes=[IsAuthenticated])
     @method_decorator(csrf_protect)
     def update_profile(self, request):
-        username = request.data.get("username")
+        serializer = ProfileUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        username = data.get("username")
 
-        if not isinstance(username, str) or not username.strip():
+        if username is not None and not username.strip():
             return Response(
                 {"detail": "Username cannot be empty."},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        username = username.strip()
+        if username is not None:
+            username = username.strip()
+            if request.user.__class__.objects.filter(
+                username__iexact=username
+            ).exclude(pk=request.user.pk).exists():
+                return Response(
+                    {"detail": "This username is already taken."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
 
-        if request.user.__class__.objects.filter(
-            username__iexact=username
-        ).exclude(pk=request.user.pk).exists():
-            return Response(
-                {"detail": "This username is already taken."},
-                status=status.HTTP_400_BAD_REQUEST
-            )
+            request.user.username = username
+            request.user.save(update_fields=["username"])
 
-        request.user.username = username
-        request.user.save(update_fields=["username"])
+        if "photo" in data:
+            profile, _ = UserProfile.objects.get_or_create(user=request.user)
+            profile.photo = data["photo"]
+            profile.save(update_fields=["photo"])
 
         return Response({
             "detail": "Profile updated successfully.",
-            "username": request.user.username
+            "username": request.user.username,
+            "photo": get_profile_photo_url(request.user, request),
         })
 
     @action(detail=False, methods=["POST"], permission_classes=[IsAuthenticated])

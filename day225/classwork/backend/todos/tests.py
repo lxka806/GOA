@@ -1,7 +1,12 @@
+from io import BytesIO
+import tempfile
+
+from PIL import Image
+from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 from django.contrib.auth import get_user_model
-from .models import Task
+from .models import Task, UserProfile
 
 
 User = get_user_model()
@@ -247,3 +252,55 @@ class AuthenticationApiTests(APITestCase):
         )
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+
+class ProfileApiTests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="profile-owner",
+            password="Example-pass-123!",
+        )
+        self.client.force_authenticate(user=self.user)
+
+    def create_image_upload(self):
+        image_data = BytesIO()
+        Image.new("RGB", (1, 1), color="green").save(image_data, format="PNG")
+        return SimpleUploadedFile(
+            "profile.png",
+            image_data.getvalue(),
+            content_type="image/png",
+        )
+
+    def test_profile_photo_upload_is_saved_and_returned(self):
+        with tempfile.TemporaryDirectory() as media_root:
+            with self.settings(MEDIA_ROOT=media_root):
+                response = self.client.patch(
+                    "/api/auth/update_profile/",
+                    {"photo": self.create_image_upload()},
+                    format="multipart",
+                )
+
+                self.assertEqual(response.status_code, status.HTTP_200_OK)
+                profile = UserProfile.objects.get(user=self.user)
+                self.assertTrue(profile.photo.storage.exists(profile.photo.name))
+                self.assertTrue(response.data["photo"].endswith(profile.photo.url))
+
+                user_response = self.client.get("/api/auth/user/")
+                self.assertEqual(user_response.data["photo"], response.data["photo"])
+
+    def test_profile_photo_upload_rejects_non_image_files(self):
+        response = self.client.patch(
+            "/api/auth/update_profile/",
+            {
+                "photo": SimpleUploadedFile(
+                    "not-an-image.txt",
+                    b"not an image",
+                    content_type="text/plain",
+                )
+            },
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("photo", response.data)
+        self.assertFalse(UserProfile.objects.filter(user=self.user).exists())
